@@ -7,7 +7,7 @@
 	"workers_dev": false,
 	"preview_urls": false,
 	"vars": {
-		"APP_URL": "https://inbox.skyner.co.za",
+		"APP_URL": "https://mail.skyner.co.za",
 		"MONTHLY_SEND_CAP": "2500",
 		"HOURLY_SEND_CAP": "100",
 		"SEND_CAP_CYCLE_DAY": "17",
