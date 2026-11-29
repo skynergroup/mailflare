@@ -504,7 +504,7 @@ export function MessageFolderPage({
 	}, [updateFirstPage, pages]);
 	const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 	useEffect(() => {
-		if (scrollElement) scrollElement.scrollTop = 0;
+		if (scrollElement) Object.assign(scrollElement, { scrollTop: 0 });
 	}, [viewKey, scrollElement]);
 	const { counts, isLoading: countsLoading } = useMessageCounts(selectedMailbox?.id, !mailboxesLoading);
 	const { mailboxes: accessibleMailboxes } = useSelectedMailbox();
