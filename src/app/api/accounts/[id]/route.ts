@@ -1,3 +1,4 @@
+import { isForwardingAllowed } from "@/lib/email/forwarding";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -76,6 +77,10 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 	if (!actorIsPrimary && parsed.data.role !== account.role) {
 		return NextResponse.json({ error: "Only the primary admin can change roles" }, { status: 403 });
 	}
+	if (!isForwardingAllowed(access.env) && parsed.data.forwardingEmail) {
+		return NextResponse.json({ error: "Forwarding is disabled" }, { status: 403 });
+	}
+
 	const canForwardEmail = (await getLicenseEntitlements(access.env)).canForwardEmail;
 	if (!canForwardEmail && parsed.data.forwardingEmail && parsed.data.forwardingEmail !== account.forwardingEmail) {
 		return NextResponse.json({ error: "A Pro or Team license is required for email forwarding" }, { status: 403 });

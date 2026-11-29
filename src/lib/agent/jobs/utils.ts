@@ -27,7 +27,7 @@ function isAutomaticMessage(from: string, headers?: Record<string, string>) {
 
 export async function scheduleAutoDraft(env: CloudflareEnv, input: { mailboxId: string; sourceMessageId: string; ownerUserId: string; sender: string; headers?: Record<string, string>; status: string; folderId: string | null; spamVerdict?: string | null; spamAnalysisError?: string | null }) {
 	if (input.status !== "received" || input.folderId || input.spamAnalysisError || (input.spamVerdict && input.spamVerdict !== "inbox") || isAutomaticMessage(input.sender, input.headers)) return;
-	if (!await getAgentEnabled(env)) return;
+	if (!env.AI || !await getAgentEnabled(env)) return;
 	const db = getDb(env);
 	const [settings] = await db.select().from(mailboxAgentSettings).where(eq(mailboxAgentSettings.mailboxId, input.mailboxId)).limit(1);
 	const [mailbox] = await db.select().from(mailboxes).where(eq(mailboxes.id, input.mailboxId)).limit(1);
@@ -111,6 +111,7 @@ export async function processAgentDraftJob(env: CloudflareEnv, jobId: string) {
 }
 
 export async function recoverAgentDraftJobs(env: CloudflareEnv) {
+	if (!env.AI || !await getAgentEnabled(env)) return;
 	const db = getDb(env);
 	const now = new Date();
 	const due = await db.select({ id: agentJobs.id }).from(agentJobs).where(or(and(eq(agentJobs.status, "pending"), lte(agentJobs.nextAttemptAt, now)), and(eq(agentJobs.status, "running"), lt(agentJobs.leaseUntil, now)))).limit(20);

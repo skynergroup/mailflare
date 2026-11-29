@@ -15,6 +15,7 @@ async function setup(t) {
 		INSERT INTO license_settings (id, instance_id, plan, state, updated_at) VALUES ('default', 'inst', 'team', 'active', 1);
 	`);
 	fixture.sqlite.prepare("INSERT INTO users (id, email, password_hash, name, reset_email, created_at) VALUES ('u1', 'u1@example.com', ?, 'U One', 'old@example.org', 1)").run(app.hashPassword("correct horse"));
+	fixture.env.ALLOW_FORWARDING = "true";
 	globalThis.__mailflareNodeEnv = fixture.env;
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const token = await app.createSession(fixture.env, "u1");
@@ -58,4 +59,18 @@ test("both routes refuse cross-site cookie requests and the form asks for the pr
 		assert.match(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"), /hasValidSessionMutationOrigin\(request\)/, file);
 	}
 	assert.match(readFileSync(new URL("../src/components/settings/profile-form.tsx", import.meta.url), "utf8"), /action="profile\.recovery_email"/);
+});
+
+
+test("disabled forwarding rejects settings and profile writes but permits clearing", async (t) => {
+	const { env, send, sqlite } = await setup(t);
+	delete env.ALLOW_FORWARDING;
+	for (const handler of [app.patchForwarding, app.patchProfile]) {
+		const response = await send(handler, { name: "U One", resetEmail: "old@example.org", forwardingEmail: "spy@example.net" });
+		assert.equal(response.status, 403);
+		assert.deepEqual(await response.json(), { error: "Forwarding is disabled" });
+		sqlite.exec("UPDATE users SET forwarding_email = 'old@example.net' WHERE id = 'u1'");
+		assert.equal((await send(handler, { name: "U One", resetEmail: "old@example.org", forwardingEmail: null, password: "correct horse" })).status, 200);
+		assert.equal(row(sqlite).forwarding_email, null);
+	}
 });

@@ -65,6 +65,8 @@ interface CloudflareEnv {
 	S3_REGION?: string;
 	S3_ACCESS_KEY_ID?: string;
 	S3_SECRET_ACCESS_KEY?: string;
+	ALLOW_IN_APP_UPDATE?: string;
+	ALLOW_FORWARDING?: string;
 	CF_TOKEN?: string;
 	/** Deployed Worker name Email Routing rules target; defaults to "mailflare". */
 	CF_EMAIL_WORKER_NAME?: string;

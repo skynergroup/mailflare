@@ -4,11 +4,14 @@
 	"main": "./worker.ts",
 	"compatibility_date": "2026-05-20",
 	"keep_vars": true,
+	"workers_dev": false,
+	"preview_urls": false,
 	"vars": {
 		"MONTHLY_SEND_CAP": "2500",
 		"HOURLY_SEND_CAP": "100",
 		"SEND_CAP_CYCLE_DAY": "17",
 		"OUTBOUND_JOBS_MONTHLY_CAP": "3000",
+		"ALLOW_IN_APP_UPDATE": "false",
 	},
 	"compatibility_flags": [
 		"nodejs_compat",
@@ -82,11 +85,11 @@
 			"remote": true,
 		},
 	],
-	"ai": { "binding": "AI", "remote": true },
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "mailflare",
+			"database_id": "b2b3176b-1d6b-4b78-a08f-2bc257c4dc00",
 			"migrations_dir": "drizzle/migrations",
 		},
 	],

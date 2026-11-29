@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { agentJobs } from "@/db/schema";
+import { getAgentEnabled } from "@/lib/agent/provider";
 import { getEnv } from "@/lib/cloudflare";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
@@ -13,6 +14,7 @@ export async function POST(request: Request, { params }: Params) {
 	const user = await getCurrentUser(env, request);
 	if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 	if (!hasValidSessionMutationOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
+	if (!env.AI || !await getAgentEnabled(env)) return Response.json({ error: "Assistant is disabled" }, { status: 400 });
 	const { id } = await params;
 	const db = getDb(env);
 	const [job] = await db.select().from(agentJobs).where(eq(agentJobs.id, id)).limit(1);

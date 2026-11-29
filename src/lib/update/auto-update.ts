@@ -31,7 +31,7 @@ export async function saveAutoUpdateSettings(env: CloudflareEnv, values: { enabl
  * run applies them; and when a newer release exists upstream it dispatches the update workflow once per version.
  */
 export async function runAutoUpdate(env: CloudflareEnv) {
-	if (isNodeRuntime(env)) return;
+	if (env.ALLOW_IN_APP_UPDATE !== "true" || isNodeRuntime(env)) return;
 	const settings = await getAutoUpdateSettings(env);
 	if (!settings.enabled) return;
 

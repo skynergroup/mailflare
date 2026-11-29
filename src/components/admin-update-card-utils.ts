@@ -1,7 +1,8 @@
 import type { MigrationStatusResponse, UpdateStatusResponse, UpdateWorkflowResponse } from "./admin-update-card-types";
 
-export async function getApplicationUpdateStatus(): Promise<UpdateStatusResponse> {
+export async function getApplicationUpdateStatus(): Promise<UpdateStatusResponse | undefined> {
 	const response = await fetch("/api/admin/update", { cache: "no-store" });
+	if (response.status === 404) return undefined;
 	const data = (await response.json()) as UpdateStatusResponse;
 
 	if (!response.ok) {

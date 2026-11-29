@@ -1,3 +1,4 @@
+import { isForwardingAllowed } from "@/lib/email/forwarding";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
@@ -53,6 +54,10 @@ export async function PATCH(request: Request, { params }: AdminAccountRouteParam
 	if (!isPrimaryAdmin(auth.user) && (account.isPrimaryAdmin || account.role === "admin" || parsed.data.role !== account.role)) {
 		return NextResponse.json({ error: "Only the primary admin can manage admin accounts" }, { status: 403 });
 	}
+	if (!isForwardingAllowed(env) && parsed.data.forwardingEmail) {
+		return NextResponse.json({ error: "Forwarding is disabled" }, { status: 403 });
+	}
+
 	const canForwardEmail = (await getLicenseEntitlements(env)).canForwardEmail;
 	if (!canForwardEmail && parsed.data.forwardingEmail && parsed.data.forwardingEmail !== account.forwardingEmail) return NextResponse.json({ error: "A Pro or Team license is required for email forwarding" }, { status: 403 });
 	// A forwarding address receives a copy of the account's mail. An API key cannot present the

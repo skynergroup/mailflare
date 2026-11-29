@@ -21,6 +21,7 @@ async function setup(t) {
 	const hash = app.hashPassword("correct horse");
 	fixture.sqlite.prepare("INSERT INTO users (id, email, password_hash, name, role, is_primary_admin, can_manage_users, created_at) VALUES ('admin', 'admin@example.com', ?, 'Admin', 'admin', 1, 1, 1)").run(hash);
 	fixture.sqlite.prepare("INSERT INTO users (id, email, password_hash, name, role, created_by_user_id, created_at) VALUES ('member', 'member@example.com', ?, 'Member', 'user', 'admin', 1)").run(hash);
+	fixture.env.ALLOW_FORWARDING = "true";
 	globalThis.__mailflareNodeEnv = fixture.env;
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const token = await app.createSession(fixture.env, "admin");
@@ -77,4 +78,21 @@ test("an API key may set a managed account's forwarding address but not its owne
 
 test("the admin account page asks for the proof", () => {
 	assert.match(readFileSync(new URL("../src/app/(admin)/accounts/[id]/page.tsx", import.meta.url), "utf8"), /action="admin\.forwarding_email"/);
+});
+
+
+test("disabled forwarding refuses account writes while clearing remains authorized", async (t) => {
+	const { env, send, sqlite, token } = await setup(t);
+	delete env.ALLOW_FORWARDING;
+	globalThis.keyOwner = "admin";
+	t.after(() => { delete globalThis.keyOwner; });
+	for (const handler of [app.patchAccount, app.patchV1Account]) {
+		const response = await send(handler, "member", { forwardingEmail: "spy@example.net" });
+		assert.equal(response.status, 403);
+		assert.deepEqual(await response.json(), { error: "Forwarding is disabled" });
+	}
+	sqlite.exec("UPDATE users SET forwarding_email = 'old@example.net' WHERE id = 'member'");
+	const grant = await app.createStepUpGrant(env, { userId: "admin", sessionToken: token, action: "admin.forwarding_email", targetUserId: "member", expectedActorSecurityVersion: 0 });
+	assert.equal((await send(app.patchAccount, "member", { forwardingEmail: null, stepUpToken: grant })).status, 200);
+	assert.equal(forwarding(sqlite), null);
 });

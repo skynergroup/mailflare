@@ -1,3 +1,4 @@
+import { isForwardingAllowed } from "@/lib/email/forwarding";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
@@ -21,6 +22,10 @@ export async function PATCH(request: Request, { params }: RoutingRuleRouteParams
 	const parsed = routingRuleSchema.safeParse(await readJsonObject(request));
 	if (!parsed.success) {
 		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+	}
+
+	if (!isForwardingAllowed(env) && (parsed.data.destination === "forward" || parsed.data.action === "forward" || parsed.data.forwardTo)) {
+		return NextResponse.json({ error: "Forwarding is disabled" }, { status: 403 });
 	}
 
 	const db = getDb(env);

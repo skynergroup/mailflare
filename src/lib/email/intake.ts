@@ -1,3 +1,4 @@
+import { isForwardingAllowed } from "@/lib/email/forwarding";
 import { forwardedMarker, getAccountForwardingDestination, isForwardedMarkerValid, MAILFLARE_FORWARDED_HEADER } from "@/lib/email/account-forwarding";
 import { resolveIncomingMail } from "@/lib/email/incoming";
 import { inboundStorageKey } from "@/lib/email/inbound-id";
@@ -27,14 +28,14 @@ export async function intakeIncomingMail(env: CloudflareEnv, input: IntakeInput,
 	}
 
 	let forwardedTo: string | null = null;
-	if (decision?.action === "forward" && decision.forwardTo) {
+	if (isForwardingAllowed(env) && decision?.action === "forward" && decision.forwardTo) {
 		const forwarded = await actions.forward?.(decision.forwardTo, marker);
 		if (forwarded) forwardedTo = decision.forwardTo;
 		if (forwarded && !decision.keepCopy) return { action: "forward", forwardedTo };
 	}
 
 	// Report mail is never forwarded, by a rule or by the account's forwarding address.
-	if (!alreadyForwarded && decision?.action !== "report") {
+	if (isForwardingAllowed(env) && !alreadyForwarded && decision?.action !== "report") {
 		const destination = await getAccountForwardingDestination(env, input.to);
 		if (destination) await actions.forward?.(destination, marker);
 	}

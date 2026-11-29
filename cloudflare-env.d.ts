@@ -14,7 +14,6 @@ interface __BaseEnv_CloudflareEnv {
 	AGENT_QUEUE: Queue;
 	LOGIN_RATE_LIMIT: RateLimit;
 	AGENT_RATE_LIMIT: RateLimit;
-	AI: Ai;
 	IMAGES: ImagesBinding;
 	ASSETS: Fetcher;
 	REALTIME: DurableObjectNamespace<import("./worker").RealtimeHub>;

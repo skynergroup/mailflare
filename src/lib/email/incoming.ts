@@ -1,3 +1,4 @@
+import { isForwardingAllowed } from "@/lib/email/forwarding";
 import { getDb } from "@/db";
 import { recordRuleMatch, resolveInboundAddress, type RoutingDecision } from "@/lib/email/routing";
 import { matchReportAddress } from "@/lib/deliverability/report-address";
@@ -51,6 +52,7 @@ export async function forwardMessage(
 	message: ForwardableEmailMessage,
 	destination: string,
 ): Promise<boolean> {
+	if (!isForwardingAllowed(env)) return false;
 	try {
 		const headers = new Headers();
 		headers.set(MAILFLARE_FORWARDED_HEADER, await forwardedMarker(env, Object.fromEntries(message.headers)));
