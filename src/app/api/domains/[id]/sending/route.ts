@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { domains } from "@/db/schema";
+import { hasCloudflareCredentials } from "@/lib/runtime";
 import { getEnv } from "@/lib/cloudflare";
 import { requireUser } from "@/lib/auth/cookies";
 import { canManageDomains } from "@/lib/auth/admin";
@@ -40,7 +41,7 @@ export async function PUT(request: Request, { params }: Params) {
 	if (!parsed.success) return NextResponse.json({ error: "Unknown sending provider" }, { status: 400 });
 	const { provider, replaceMx } = parsed.data;
 
-	if (provider === "cloudflare" && isManualZone(domain.zoneId)) {
+	if (provider === "cloudflare" && hasCloudflareCredentials(env) && isManualZone(domain.zoneId)) {
 		// DNS was skipped when the domain was added: attach the real zone before enabling.
 		try { domain = await adoptCloudflareZone(env, domain); }
 		catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not find the Cloudflare zone" }, { status: 502 }); }
@@ -48,11 +49,15 @@ export async function PUT(request: Request, { params }: Params) {
 
 	await getDb(env)
 		.update(domains)
-		.set({ sendingProvider: provider, sendingRequested: provider === "cloudflare" ? true : domain.sendingRequested })
+		.set({
+			sendingProvider: provider,
+			sendingRequested: provider === "cloudflare" ? true : domain.sendingRequested,
+			...(provider === "cloudflare" && !hasCloudflareCredentials(env) ? { sendingEnabled: true } : {}),
+		})
 		.where(eq(domains.id, domain.id));
 
 	let warning: string | undefined;
-	if (provider === "cloudflare" && !isManualZone(domain.zoneId)) {
+	if (provider === "cloudflare" && hasCloudflareCredentials(env) && !isManualZone(domain.zoneId)) {
 		// Enable the zone's sending subdomain right away; failure is reported but the
 		// choice is kept so the setup buttons on the domain page can finish the job.
 		try { await setupDomainDnsRecord(env, { ...domain, sendingProvider: provider }, "dkim", { replaceMx }); }

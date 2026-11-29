@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { getEnv } from "@/lib/cloudflare";
 import { getAutoUpdateSettings } from "@/lib/update/auto-update";
 import { authorizeAdminRequest, getUpdateStatus } from "./utils";
 
 export async function GET(request: Request) {
+	if (getEnv().ALLOW_IN_APP_UPDATE !== "true") return NextResponse.json({ error: "Not found" }, { status: 404 });
 	const authorization = await authorizeAdminRequest(request);
 	if ("error" in authorization) return authorization.error;
 

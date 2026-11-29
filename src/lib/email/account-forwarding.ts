@@ -1,3 +1,4 @@
+import { isForwardingAllowed } from "@/lib/email/forwarding";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
@@ -50,7 +51,7 @@ export async function getAccountForwardingDestination(
 	env: CloudflareEnv,
 	recipient: string,
 ): Promise<string | null> {
-	if (!(await getLicenseEntitlements(env)).canForwardEmail) return null;
+	if (!isForwardingAllowed(env) || !(await getLicenseEntitlements(env)).canForwardEmail) return null;
 	const db = getDb(env);
 	const decision = await resolveInboundAddress(db, recipient);
 	if (!decision?.mailbox) return null;

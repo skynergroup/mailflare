@@ -51,7 +51,7 @@ async function fixture(t, { enabled = true } = {}) {
 	database.db.prepare("INSERT INTO routing_rules (id, user_id, domain_id, scope, pattern, match_value, action, reject_reason, created_at) VALUES ('r1', 'u1', 'd1', 'domain', '*', '*', 'reject', 'No such user', ?)").run(now);
 	const objects = new Map();
 	const deleted = [];
-	const env = { DB: database, BUCKET: { async get(key) { const bytes = objects.get(key); return bytes ? { size: bytes.length, arrayBuffer: async () => new Uint8Array(bytes).buffer } : null; }, async delete(key) { deleted.push(key); objects.delete(key); } } };
+	const env = { ALLOW_FORWARDING: "true", DB: database, BUCKET: { async get(key) { const bytes = objects.get(key); return bytes ? { size: bytes.length, arrayBuffer: async () => new Uint8Array(bytes).buffer } : null; }, async delete(key) { deleted.push(key); objects.delete(key); } } };
 	return { env, raw: database.db, objects, deleted };
 }
 

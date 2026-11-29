@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   update:
+    if: github.repository != 'skynergroup/mailflare'
     runs-on: ubuntu-latest
     env:
       UPDATE_SOURCE_REPOSITORY: ${{ vars.UPDATE_SOURCE_REPOSITORY || 'hieunc229/mailflare' }}

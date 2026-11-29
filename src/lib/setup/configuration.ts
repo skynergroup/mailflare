@@ -3,9 +3,6 @@ import { hasCloudflareCredentials, isNodeRuntime, isVercelRuntime } from "@/lib/
 import type { SetupRequirementCheck } from "./types";
 
 export function getSetupRequirementChecks(env: CloudflareEnv): SetupRequirementCheck[] {
-	const hasApiToken = !!env.CF_TOKEN?.trim();
-	const hasGlobalKey = !!env.CF_API_KEY?.trim() && !!env.CF_EMAIL?.trim();
-
 	const database = getDatabaseConfig(env);
 	if (isNodeRuntime(env)) {
 		const mailer = env.EMAIL as unknown as { configured?: boolean };
@@ -50,9 +47,11 @@ export function getSetupRequirementChecks(env: CloudflareEnv): SetupRequirementC
 
 	return [
 		{
-			key: "Cloudflare API credentials",
-			configured: hasApiToken || hasGlobalKey,
-			message: "Set CF_TOKEN, or set both CF_API_KEY and CF_EMAIL.",
+			key: "Cloudflare API credentials (optional)",
+			configured: true,
+			message: hasCloudflareCredentials(env)
+				? "Domains are provisioned on Cloudflare automatically."
+				: "Not set: manage domain DNS and email routing externally.",
 		},
 		{
 			key: database.driver === "d1" ? "D1 database" : "Database",

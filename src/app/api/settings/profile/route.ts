@@ -1,3 +1,4 @@
+import { isForwardingAllowed } from "@/lib/email/forwarding";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { ZodError } from "zod";
@@ -27,6 +28,10 @@ export async function PATCH(request: Request) {
 			return NextResponse.json({ error: err.flatten() }, { status: 400 });
 		}
 		return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+	}
+
+	if (!isForwardingAllowed(env) && parsed.forwardingEmail) {
+		return NextResponse.json({ error: "Forwarding is disabled" }, { status: 403 });
 	}
 
 	const db = getDb(env);

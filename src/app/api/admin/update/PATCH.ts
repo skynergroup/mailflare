@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { getEnv } from "@/lib/cloudflare";
 import { saveAutoUpdateSettings } from "@/lib/update/auto-update";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { authorizeAdminRequest } from "./utils";
 
 export async function PATCH(request: Request) {
+	if (getEnv().ALLOW_IN_APP_UPDATE !== "true") return NextResponse.json({ error: "Not found" }, { status: 404 });
 	const authorization = await authorizeAdminRequest(request);
 	if ("error" in authorization) return authorization.error;
 	if (!hasValidSessionMutationOrigin(request)) {

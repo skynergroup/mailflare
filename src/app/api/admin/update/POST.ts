@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import { getEnv } from "@/lib/cloudflare";
 import { authorizeAdminRequest, dispatchUpdateWorkflow, getUpdateStatus } from "./utils";
 import { isNodeRuntime } from "@/lib/runtime";
 import { getAutoUpdateSettings } from "@/lib/update/auto-update";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 
 export async function POST(request: Request) {
+	if (getEnv().ALLOW_IN_APP_UPDATE !== "true") return NextResponse.json({ error: "Not found" }, { status: 404 });
 	const authorization = await authorizeAdminRequest(request);
 	if ("error" in authorization) return authorization.error;
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });

@@ -21,6 +21,7 @@ async function setup(t) {
 		INSERT INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES ('d1', 'u1', 'example.com', 'z', 'active', 1);
 		INSERT INTO mailboxes (id, user_id, domain_id, local_part, type, created_at) VALUES ('mb1', 'u1', 'd1', 'u1', 'personal', 1), ('mb2', 'u1', 'd1', 'sales', 'personal', 1);
 	`);
+	fixture.env.ALLOW_FORWARDING = "true";
 	globalThis.__mailflareNodeEnv = fixture.env;
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const token = await app.createSession(fixture.env, "u1");
@@ -119,4 +120,29 @@ test("a missing or refused proof is a 401 the screens handle, never a redirect t
 	for (const file of ["src/components/settings/inbox-rules.tsx", "src/components/settings/domain-routing/domain-routing.tsx"]) {
 		assert.match(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"), /passwordSet \?\? true/, file);
 	}
+});
+
+
+test("disabled forwarding refuses mailbox and domain forward creation", async (t) => {
+	const { env, send, sqlite } = await setup(t);
+	delete env.ALLOW_FORWARDING;
+	assert.equal((await send(app.createMailboxRule, mailboxRule({ forwardTo: "me@example.net", password: "correct horse" }))).status, 403);
+	assert.equal((await send(app.createDomainRule, domainRule({ forwardTo: "me@example.net", password: "correct horse" }))).status, 403);
+	assert.equal(count(sqlite), 0);
+	assert.equal((await send(app.createMailboxRule, mailboxRule({ destination: "trash" }))).status, 200);
+});
+
+
+test("disabled forwarding rejects edits and permits clearing existing targets", async (t) => {
+	const { env, send, sqlite } = await setup(t);
+	const mailbox = await (await send(app.createMailboxRule, mailboxRule({ forwardTo: "me@example.net", password: "correct horse" }))).json();
+	const domain = await (await send(app.createDomainRule, domainRule({ forwardTo: "me@example.net", password: "correct horse" }))).json();
+	delete env.ALLOW_FORWARDING;
+	assert.equal((await send(app.patchMailboxRule, mailboxRule({ forwardTo: "me@example.net" }), mailbox.id, "PATCH")).status, 403);
+	assert.equal((await send(app.patchDomainRule, domainRule({ forwardTo: "me@example.net" }), domain.id, "PATCH")).status, 403);
+	assert.equal((await send(app.patchMailboxRule, mailboxRule({ destination: "trash", forwardTo: "me@example.net" }), mailbox.id, "PATCH")).status, 403);
+	assert.equal((await send(app.patchDomainRule, domainRule({ action: "store", mailboxId: "mb1", forwardTo: "me@example.net" }), domain.id, "PATCH")).status, 403);
+	assert.equal((await send(app.patchMailboxRule, mailboxRule({ destination: "trash", forwardTo: null }), mailbox.id, "PATCH")).status, 200);
+	assert.equal((await send(app.patchDomainRule, domainRule({ action: "store", mailboxId: "mb1", forwardTo: "" }), domain.id, "PATCH")).status, 200);
+	assert.deepEqual(sqlite.prepare("SELECT forward_to FROM routing_rules").all().map(row => row.forward_to), [null, null]);
 });
