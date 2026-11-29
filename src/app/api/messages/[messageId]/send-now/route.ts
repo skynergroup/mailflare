@@ -1,3 +1,4 @@
+import { SendCapExceeded } from "@/lib/email/send-cap";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
@@ -43,7 +44,7 @@ export async function POST(
 		}
 	} catch (error) {
 		const detail = error instanceof Error ? error.message : "Send failed";
-		return NextResponse.json({ error: detail }, { status: 500 });
+		return NextResponse.json({ error: detail }, { status: error instanceof SendCapExceeded ? 429 : 500 });
 	}
 	return NextResponse.json({ ok: true });
 }

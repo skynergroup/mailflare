@@ -1,3 +1,4 @@
+import { SendCapExceeded } from "@/lib/email/send-cap";
 import { eq, inArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
@@ -39,7 +40,8 @@ async function sendUnsubscribeEmail(env: CloudflareEnv, mailboxId: string, targe
 		const provider = await getOutboundProviderConfig(env, from);
 		await sendThroughProvider(env, provider, { from, to: [target.to], subject: target.subject, text: target.text });
 		return true;
-	} catch {
+	} catch (error) {
+		if (error instanceof SendCapExceeded) throw error;
 		return false;
 	}
 }
@@ -137,7 +139,14 @@ export async function POST(request: Request, { params }: UnsubscribeRouteParams)
 	if (mailtoUrl) {
 		const target = parseMailtoUnsubscribe(mailtoUrl);
 		const canSend = access.canSendAs || access.canSendOnBehalf || access.canManage;
-		if (target && canSend && (await sendUnsubscribeEmail(env, message.mailboxId, target))) {
+		let sent = false;
+		try {
+			sent = !!target && canSend && await sendUnsubscribeEmail(env, message.mailboxId, target);
+		} catch (error) {
+			if (error instanceof SendCapExceeded) return NextResponse.json({ error: error.message }, { status: 429 });
+			throw error;
+		}
+		if (sent) {
 			await rememberUnsubscribe();
 			return NextResponse.json({ ok: true, method: "mailto", trashedCount });
 		}

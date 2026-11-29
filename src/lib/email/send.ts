@@ -1,3 +1,4 @@
+import { admitOutboundJob, SendCapExceeded } from "@/lib/email/send-cap";
 import { isNodeRuntime } from "@/lib/runtime";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -106,6 +107,8 @@ export async function sendEmail(
 	}
 	// Before anything is stored: a refused send leaves no draft, contact or job behind.
 	await assertNoSuppressedRecipients(env, sender.fromAddr, [...to, ...cc, ...bcc]);
+	const jobId = newId("job");
+	await admitOutboundJob(env, jobId, to.length + cc.length + bcc.length);
 	if (!input.automatic) await upsertContactsFromAddresses(env, input.userId, [...to, ...cc, ...bcc], "outbound");
 
 	const inReplyTo = normalizeMessageId(input.inReplyTo);
@@ -157,7 +160,6 @@ export async function sendEmail(
 		throw error;
 	}
 
-	const jobId = newId("job");
 	await db.insert(outboundJobs).values({
 		id: jobId,
 		userId: input.userId,
@@ -373,6 +375,18 @@ export async function enqueueOutboundJob(
 	messageId: string,
 	scheduledAt: Date,
 ): Promise<void> {
+	const [job] = await getDb(env).select({ payload: outboundJobs.payload }).from(outboundJobs).where(eq(outboundJobs.id, jobId)).limit(1);
+	if (!job) throw new Error("Outbound job not found");
+	const delivery = deliveryFromJob(jobId, messageId, job.payload);
+	try {
+		await admitOutboundJob(env, jobId, delivery.to.length + delivery.cc.length + delivery.bcc.length);
+	} catch (error) {
+		if (error instanceof SendCapExceeded) {
+			await getDb(env).update(messages).set({ status: "failed" }).where(eq(messages.id, messageId));
+			await getDb(env).update(outboundJobs).set({ status: "failed", error: error.message, updatedAt: new Date() }).where(eq(outboundJobs.id, jobId));
+		}
+		throw error;
+	}
 	const delaySeconds = Math.min(
 		MAX_QUEUE_DELAY_SECONDS,
 		Math.max(1, Math.ceil((scheduledAt.getTime() - Date.now()) / 1000)),
@@ -474,7 +488,11 @@ export async function processOutboundQueue(
 	const scheduledAt = job.scheduledAt ?? new Date(payload.scheduledAt);
 	const delivery = deliveryFromJob(payload.jobId, payload.messageId, job.payload);
 	if (scheduledAt.getTime() > Date.now()) {
-		await enqueueScheduledDelivery(env, delivery, scheduledAt);
+		try {
+			await enqueueScheduledDelivery(env, delivery, scheduledAt);
+		} catch (error) {
+			if (!(error instanceof SendCapExceeded)) throw error;
+		}
 		return;
 	}
 	// Load first: a failure here must leave the job queued so the queue retry can send it.
@@ -489,5 +507,9 @@ export async function processOutboundQueue(
 		if (current?.status === "queued") await processOutboundQueue(env, payload);
 		return;
 	}
-	await deliverEmail(env, delivery);
+	try {
+		await deliverEmail(env, delivery);
+	} catch (error) {
+		if (!(error instanceof SendCapExceeded)) throw error;
+	}
 }

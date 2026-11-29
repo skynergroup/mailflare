@@ -14,6 +14,7 @@ after(() => rmSync(outDir, { recursive: true, force: true }));
 const mocks = {
 	"@/db": "export function getDb(){throw new Error('no database in this test');}",
 	"@/db/schema": "export const appSettings={};export const domains={};",
+	"@/lib/email/send-cap": "export async function reserveProviderSend(){}",
 };
 
 await build({

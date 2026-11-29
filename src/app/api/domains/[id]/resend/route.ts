@@ -1,3 +1,4 @@
+import { SendCapExceeded } from "@/lib/email/send-cap";
 import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/cloudflare";
 import { requireUser } from "@/lib/auth/cookies";
@@ -53,6 +54,7 @@ export async function POST(request: Request, { params }: Params) {
 		const resend = body.action === "setup" ? await setupResendDomain(env, domain) : await verifyResendDomainView(env, domain);
 		return NextResponse.json({ resend }, { headers: { "Cache-Control": "no-store" } });
 	} catch (error) {
+		if (error instanceof SendCapExceeded) return NextResponse.json({ error: error.message }, { status: 429 });
 		return NextResponse.json({ error: error instanceof Error ? error.message : "Resend request failed" }, { status: 502 });
 	}
 }

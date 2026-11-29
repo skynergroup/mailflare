@@ -905,6 +905,16 @@
       ]
     },
     {
+      "name": "0096_mysterious_daimon_hellstrom.sql",
+      "statements": [
+        "CREATE TABLE `outbound_job_admissions` (\n\t`job_id` text PRIMARY KEY NOT NULL,\n\t`cycle_key` text NOT NULL,\n\t`created_at` integer NOT NULL\n);",
+        "CREATE INDEX `outbound_admissions_cycle_idx` ON `outbound_job_admissions` (`cycle_key`);",
+        "CREATE TABLE `send_quota_ledger` (\n\t`reservation_id` text PRIMARY KEY NOT NULL,\n\t`recipients` integer NOT NULL,\n\t`cycle_key` text NOT NULL,\n\t`hour_key` text NOT NULL,\n\t`created_at` integer NOT NULL\n);",
+        "CREATE INDEX `send_quota_cycle_idx` ON `send_quota_ledger` (`cycle_key`);",
+        "CREATE INDEX `send_quota_hour_idx` ON `send_quota_ledger` (`hour_key`);"
+      ]
+    },
+    {
       "name": "0097_dav_enabled.sql",
       "statements": [
         "ALTER TABLE `app_settings` ADD `dav_enabled` integer DEFAULT 0 NOT NULL;"

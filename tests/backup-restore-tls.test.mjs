@@ -74,3 +74,26 @@ test("a backup from a newer database restores onto one that has not applied the 
 	assert.equal(older.prepare("SELECT count(*) AS n FROM domain_deliverability").get().n, 1);
 	assert.equal(older.prepare("SELECT count(*) AS n FROM deliverability_reports").get().n, 1);
 });
+
+test("backup restore preserves send cap ledgers even when a document contains stale ledger rows", async (t) => {
+	const sqlite = database();
+	t.after(() => sqlite.close());
+	sqlite.exec("INSERT INTO send_quota_ledger VALUES ('r1', 1, '2026-11-17', '2026-11-29T10', 1); INSERT INTO outbound_job_admissions VALUES ('j1', '2026-11-17', 1)");
+	const document = JSON.parse(new TextDecoder().decode(await exportDatabaseRecords(d1(sqlite))));
+	const ledgers = ["send_quota_ledger", "outbound_job_admissions"];
+	const staleRows = Object.fromEntries(ledgers.map((table) => [table, sqlite.prepare(`SELECT * FROM ${table}`).all()]));
+	for (const table of ledgers) {
+		assert.equal(table in document.tables, false);
+		assert.equal(document.includedTables.includes(table), false);
+	}
+	sqlite.exec("INSERT INTO send_quota_ledger VALUES ('r2', 1, '2026-11-17', '2026-11-29T10', 2); INSERT INTO outbound_job_admissions VALUES ('j2', '2026-11-17', 2)");
+	const retainedRows = Object.fromEntries(ledgers.map((table) => [table, sqlite.prepare(`SELECT * FROM ${table} ORDER BY created_at`).all()]));
+	await restoreDatabaseRecords(d1(sqlite), buffer(new TextEncoder().encode(JSON.stringify(document))));
+	for (const table of ledgers) assert.deepEqual(sqlite.prepare(`SELECT * FROM ${table} ORDER BY created_at`).all(), retainedRows[table]);
+	Object.assign(document.tables, staleRows);
+	await restoreDatabaseRecords(d1(sqlite), buffer(new TextEncoder().encode(JSON.stringify(document))));
+	for (const table of ledgers) assert.deepEqual(sqlite.prepare(`SELECT * FROM ${table} ORDER BY created_at`).all(), retainedRows[table]);
+	document.includedTables.push(...ledgers);
+	await assert.rejects(restoreDatabaseRecords(d1(sqlite), buffer(new TextEncoder().encode(JSON.stringify(document)))), /not a valid Mailflare backup/);
+	for (const table of ledgers) assert.deepEqual(sqlite.prepare(`SELECT * FROM ${table} ORDER BY created_at`).all(), retainedRows[table]);
+});

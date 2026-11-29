@@ -34,6 +34,8 @@ const matchesPattern = (name: string, pattern: string) => name.startsWith(patter
  * restored, so it is neither exported nor part of the coverage check.
  */
 export const INTERNAL_TABLES = [
+	"send_quota_ledger",
+	"outbound_job_admissions",
 	"d1_migrations",
 	// The migration ledger of PostgreSQL and MySQL databases.
 	"mailflare_migrations",

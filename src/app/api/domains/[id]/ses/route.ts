@@ -1,3 +1,4 @@
+import { SendCapExceeded } from "@/lib/email/send-cap";
 import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/cloudflare";
 import { requireUser } from "@/lib/auth/cookies";
@@ -47,6 +48,7 @@ export async function POST(request: Request, { params }: Params) {
 		if (body.action === "verify") return NextResponse.json({ ses: await getSesSendingView(env, domain) }, { headers: noStore });
 		return NextResponse.json({ error: "Unknown action" }, { status: 400 });
 	} catch (error) {
+		if (error instanceof SendCapExceeded) return NextResponse.json({ error: error.message }, { status: 429 });
 		return NextResponse.json({ error: error instanceof Error ? error.message : "AWS request failed" }, { status: 502 });
 	}
 }

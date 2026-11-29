@@ -560,6 +560,16 @@
         "INSERT INTO \"jmap_changes\" (\"mailbox_id\", \"object_type\", \"object_id\", \"thread_id\", \"change\")\nSELECT \"mailbox_id\", 'email', \"id\", COALESCE(\"thread_id\", \"id\"), 'hidden' FROM \"messages\"\nWHERE \"status\" = 'template' AND NOT \"private_draft\" AND \"mailbox_id\" IS NOT NULL;",
         "UPDATE \"messages\" SET \"private_draft\" = true WHERE \"status\" = 'template';"
       ]
+    },
+    {
+      "name": "0028_dear_thor.sql",
+      "statements": [
+        "CREATE TABLE \"outbound_job_admissions\" (\n\t\"job_id\" text PRIMARY KEY NOT NULL,\n\t\"cycle_key\" text NOT NULL,\n\t\"created_at\" bigint NOT NULL\n);",
+        "CREATE TABLE \"send_quota_ledger\" (\n\t\"reservation_id\" text PRIMARY KEY NOT NULL,\n\t\"recipients\" bigint NOT NULL,\n\t\"cycle_key\" text NOT NULL,\n\t\"hour_key\" text NOT NULL,\n\t\"created_at\" bigint NOT NULL\n);",
+        "CREATE INDEX \"outbound_admissions_cycle_idx\" ON \"outbound_job_admissions\" USING btree (\"cycle_key\");",
+        "CREATE INDEX \"send_quota_cycle_idx\" ON \"send_quota_ledger\" USING btree (\"cycle_key\");",
+        "CREATE INDEX \"send_quota_hour_idx\" ON \"send_quota_ledger\" USING btree (\"hour_key\");"
+      ]
     }
   ]
 }
