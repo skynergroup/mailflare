@@ -567,6 +567,20 @@ export const sharedAttachmentLinks = sqliteTable("shared_attachment_links", {
 	createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
 });
 
+export const sendQuotaLedger = sqliteTable("send_quota_ledger", {
+	reservationId: text("reservation_id").primaryKey(),
+	recipients: integer("recipients").notNull(),
+	cycleKey: text("cycle_key").notNull(),
+	hourKey: text("hour_key").notNull(),
+	createdAt: integer("created_at").notNull(),
+}, (table) => [index("send_quota_cycle_idx").on(table.cycleKey), index("send_quota_hour_idx").on(table.hourKey)]);
+
+export const outboundJobAdmissions = sqliteTable("outbound_job_admissions", {
+	jobId: text("job_id").primaryKey(),
+	cycleKey: text("cycle_key").notNull(),
+	createdAt: integer("created_at").notNull(),
+}, (table) => [index("outbound_admissions_cycle_idx").on(table.cycleKey)]);
+
 export const outboundJobs = sqliteTable("outbound_jobs", {
 	id: text("id").primaryKey(),
 	userId: text("user_id")
@@ -1783,6 +1797,8 @@ export const importJobs = sqliteTable("import_jobs", {
 }, (t) => [index("import_jobs_user_idx").on(t.userId, t.createdAt), index("import_jobs_status_idx").on(t.status, t.updatedAt)]);
 
 export const schema = {
+	sendQuotaLedger,
+	outboundJobAdmissions,
 	users,
 	domains,
 	mailboxes,

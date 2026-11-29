@@ -1,3 +1,4 @@
+import { SendCapExceeded } from "@/lib/email/send-cap";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
@@ -51,6 +52,11 @@ export async function POST(
 	if (!jobId) {
 		return NextResponse.json({ error: "This message is already being sent" }, { status: 409 });
 	}
-	await enqueueOutboundJob(env, jobId, message.id, scheduledAt);
+	try {
+		await enqueueOutboundJob(env, jobId, message.id, scheduledAt);
+	} catch (error) {
+		if (error instanceof SendCapExceeded) return NextResponse.json({ error: error.message }, { status: 429 });
+		throw error;
+	}
 	return NextResponse.json({ ok: true, scheduledAt: scheduledAt.toISOString() });
 }

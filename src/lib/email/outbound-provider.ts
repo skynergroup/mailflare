@@ -1,3 +1,4 @@
+import { reserveProviderSend } from "@/lib/email/send-cap";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { appSettings, domains } from "@/db/schema";
@@ -117,6 +118,7 @@ export async function sendThroughProvider(
 	message: OutboundProviderMessage,
 	idempotencyKey?: string,
 ): Promise<{ messageId: string }> {
+	await reserveProviderSend(env, message.to.length + (message.cc?.length ?? 0) + (message.bcc?.length ?? 0));
 	if (config.provider === "resend") return sendWithResend(env, resendClient(env, config.apiKey), message, idempotencyKey);
 	if (config.provider === "ses") return sendSesEmail(config.config, message);
 	const response = await env.EMAIL.send({

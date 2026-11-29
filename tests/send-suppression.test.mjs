@@ -12,6 +12,9 @@ after(() => rmSync(outDir, { recursive: true, force: true }));
 await build({
 	entryPoints: {
 		send: join(root, "src/lib/email/send.ts"),
+		provider: join(root, "src/lib/email/outbound-provider.ts"),
+		cap: join(root, "src/lib/email/send-cap.ts"),
+		errors: join(root, "src/app/api/send/error-utils.ts"),
 		utils: join(root, "src/lib/deliverability/suppression-utils.ts"),
 		service: join(root, "src/lib/deliverability/suppression.ts"),
 		autoReply: join(root, "src/lib/email/auto-reply.ts"),
@@ -31,6 +34,9 @@ await build({
 
 const load = (name) => import(pathToFileURL(join(outDir, `${name}.mjs`)).href);
 const send = await load("send");
+const { sendThroughProvider } = await load("provider");
+const { sendCapWindow } = await load("cap");
+const { getSendErrorStatus } = await load("errors");
 const utils = await load("utils");
 const service = await load("service");
 const { sendMailboxAutoReply } = await load("autoReply");
@@ -175,4 +181,90 @@ test("calendar invitees: a suppressed attendee is refused before the event is st
 	const record = await createFixture(t, "record");
 	record.suppress("anna@example.org");
 	await service.assertInviteesAllowed(record.env, { ...base, attendees: ["anna@example.org"] });
+});
+
+const cappedMessage = { from: "kevin@example.com", to: ["anna@example.org"], subject: "Cap test", text: "hello" };
+const isSendCapExceeded = (error) => error.name === "SendCapExceeded";
+
+test("provider reservations count To, Cc and Bcc and reject over either cap without sending", async (t) => {
+	for (const capName of ["MONTHLY_SEND_CAP", "HOURLY_SEND_CAP"]) {
+		const { env, sent, raw } = await createFixture(t, "off");
+		env[capName] = "3";
+		await sendThroughProvider(env, { provider: "cloudflare" }, { ...cappedMessage, cc: ["cc@example.org"], bcc: ["bcc@example.org"] });
+		await assert.rejects(sendThroughProvider(env, { provider: "cloudflare" }, cappedMessage), isSendCapExceeded);
+		assert.equal(sent.length, 1);
+		assert.equal(raw.prepare("SELECT SUM(recipients) AS n FROM send_quota_ledger").get().n, 3);
+		assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'email.send_cap_exceeded'").get().n, 1);
+	}
+	assert.equal(getSendErrorStatus("Outbound send cap exceeded"), 429);
+});
+
+test("concurrent provider attempts with one recipient left admit exactly one", async (t) => {
+	const { env, sent, raw } = await createFixture(t, "off");
+	env.MONTHLY_SEND_CAP = "2";
+	await sendThroughProvider(env, { provider: "cloudflare" }, cappedMessage);
+	const attempts = await Promise.allSettled([
+		sendThroughProvider(env, { provider: "cloudflare" }, cappedMessage),
+		sendThroughProvider(env, { provider: "cloudflare" }, cappedMessage),
+	]);
+	assert.equal(attempts.filter((attempt) => attempt.status === "fulfilled").length, 1);
+	assert.equal(attempts.filter((attempt) => attempt.status === "rejected" && isSendCapExceeded(attempt.reason)).length, 1);
+	assert.equal(sent.length, 2);
+	assert.equal(raw.prepare("SELECT SUM(recipients) AS n FROM send_quota_ledger").get().n, 2);
+});
+
+test("an ambiguous provider failure and its retry each keep a fresh reservation", async (t) => {
+	const { env, raw } = await createFixture(t, "off");
+	let calls = 0;
+	env.EMAIL.send = async () => { if (++calls === 1) throw new Error("Provider timeout"); return { messageId: "retry@example.com" }; };
+	await assert.rejects(sendThroughProvider(env, { provider: "cloudflare" }, cappedMessage, "same-job"), /Provider timeout/);
+	await sendThroughProvider(env, { provider: "cloudflare" }, cappedMessage, "same-job");
+	assert.equal(calls, 2);
+	assert.deepEqual(raw.prepare("SELECT COUNT(DISTINCT reservation_id) AS reservations, SUM(recipients) AS recipients FROM send_quota_ledger").get(), { reservations: 2, recipients: 2 });
+});
+
+test("a failed reservation database write fails closed", async (t) => {
+	const { env, sent, raw } = await createFixture(t, "off");
+	raw.exec("DROP TABLE send_quota_ledger");
+	await assert.rejects(sendThroughProvider(env, { provider: "cloudflare" }, cappedMessage), /no such table/);
+	assert.equal(sent.length, 0);
+});
+
+test("enqueue admission rejects before storing work and atomically caps monthly jobs", async (t) => {
+	const { env, sent, queued, input, count } = await createFixture(t, "off");
+	env.OUTBOUND_JOBS_MONTHLY_CAP = "1";
+	const attempts = await Promise.allSettled([
+		send.sendEmail(env, input({ scheduledAt: new Date(Date.now() + 60_000) })),
+		send.sendEmail(env, input({ scheduledAt: new Date(Date.now() + 60_000) })),
+	]);
+	assert.equal(attempts.filter((attempt) => attempt.status === "fulfilled").length, 1);
+	assert.equal(attempts.filter((attempt) => attempt.status === "rejected" && isSendCapExceeded(attempt.reason)).length, 1);
+	assert.equal(count("outbound_job_admissions"), 1);
+	assert.equal(count("outbound_jobs"), 1);
+	assert.equal(count("messages"), 1);
+	assert.equal(queued.length, 1);
+	assert.equal(sent.length, 0);
+});
+
+test("enqueue admission checks recipient sums and a queued cap hit is terminal", async (t) => {
+	const { env, queued, sent, input, count, raw } = await createFixture(t, "off");
+	env.MONTHLY_SEND_CAP = "1";
+	await send.sendEmail(env, input({ scheduledAt: new Date(Date.now() + 60_000) }));
+	await sendThroughProvider(env, { provider: "cloudflare" }, cappedMessage);
+	await assert.rejects(send.sendEmail(env, input()), isSendCapExceeded);
+	assert.equal(count("outbound_jobs"), 1);
+	assert.equal(queued.length, 1);
+	raw.exec("UPDATE outbound_jobs SET scheduled_at = 1");
+	await send.processOutboundQueue(env, queued[0]);
+	assert.equal(raw.prepare("SELECT status FROM outbound_jobs").get().status, "failed");
+	assert.equal(raw.prepare("SELECT status FROM messages").get().status, "failed");
+	await send.processOutboundQueue(env, queued[0]);
+	assert.equal(sent.length, 1);
+});
+
+test("billing cycles and hour keys use UTC, including year and short-month boundaries", () => {
+	assert.equal(sendCapWindow({}, new Date("2026-01-16T23:59:59Z")).cycle, "2025-12-17");
+	assert.equal(sendCapWindow({}, new Date("2026-01-17T00:00:00Z")).cycle, "2026-01-17");
+	assert.equal(sendCapWindow({}, new Date("2026-01-17T01:00:00+02:00")).hour, "2026-01-16T23");
+	assert.equal(sendCapWindow({ SEND_CAP_CYCLE_DAY: "31" }, new Date("2026-02-28T00:00:00Z")).cycle, "2026-02-28");
 });

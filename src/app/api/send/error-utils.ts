@@ -1,4 +1,5 @@
 export function getSendErrorStatus(message: string): number {
+	if (message === "Outbound send cap exceeded") return 429;
 	if (message === "Mailbox is required") return 400;
 	if (message.startsWith("Attachments exceed") || message.startsWith("Subject exceeds") || message.startsWith("Headers exceed") || message.startsWith("Message exceeds Cloudflare") || message.startsWith("A message can include at most")) return 400;
 	if (
