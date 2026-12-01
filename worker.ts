@@ -1,3 +1,5 @@
+import { admitInboundMessage } from "./src/lib/email/inbound-admission";
+import { newId } from "./src/lib/ids";
 import { withDatabase } from "./src/db/with-database";
 import { withStorage } from "./src/lib/storage";
 import vinextHandler from "vinext/server/fetch-handler";
@@ -121,7 +123,12 @@ export default {
 					await forwardMessage(env, message, forwardingDestination);
 				}
 			}
-			const rawR2Key = await storeRawToR2(env, message.from, message.to, raw);
+			const rawR2Key = `inbound/${Date.now()}-${newId()}.eml`;
+			if (!await admitInboundMessage(env, rawR2Key, message.rawSize)) {
+				message.setReject("over quota");
+				return;
+			}
+			await storeRawToR2(env, message.from, message.to, raw, rawR2Key);
 			const payload: InboundQueueMessage = {
 				from: message.from,
 				to: message.to,

@@ -567,6 +567,15 @@ export const sharedAttachmentLinks = sqliteTable("shared_attachment_links", {
 	createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
 });
 
+export const inboundAdmission = sqliteTable("inbound_admission", {
+	reservationId: text("reservation_id").primaryKey(),
+	rawR2Key: text("raw_r2_key").notNull(),
+	dayKey: text("day_key").notNull(),
+	rawBytes: integer("raw_bytes").notNull(),
+	reservedBytes: integer("reserved_bytes").notNull(),
+	createdAt: integer("created_at").notNull(),
+}, (table) => [index("inbound_admission_day_idx").on(table.dayKey), index("inbound_admission_raw_idx").on(table.rawR2Key)]);
+
 export const sendQuotaLedger = sqliteTable("send_quota_ledger", {
 	reservationId: text("reservation_id").primaryKey(),
 	recipients: integer("recipients").notNull(),
@@ -1797,6 +1806,7 @@ export const importJobs = sqliteTable("import_jobs", {
 }, (t) => [index("import_jobs_user_idx").on(t.userId, t.createdAt), index("import_jobs_status_idx").on(t.status, t.updatedAt)]);
 
 export const schema = {
+	inboundAdmission,
 	sendQuotaLedger,
 	outboundJobAdmissions,
 	users,

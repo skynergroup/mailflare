@@ -39,12 +39,14 @@ import { loadPromotionModes, type PromotionMode } from "@/lib/promotions/setting
 import { buildNewMessageNotification } from "@/lib/email/inbound-notification";
 import { readHeaderMap } from "@/lib/email/provider-trace";
 import { isForwardedMarkerValid, MAILFLARE_FORWARDED_HEADER } from "@/lib/email/account-forwarding";
+import { quarantineInboundMessage } from "@/lib/email/inbound-quarantine";
 import { classifyInboundCategory } from "@/lib/promotions/classify";
 
 export type InboundQueueMessage = {
 	from: string;
 	to: string;
 	rawR2Key: string;
+	quarantineKey?: string;
 	headers?: Record<string, string>;
 	verdicts?: ProviderVerdicts;
 	senderIp?: string;
@@ -70,25 +72,22 @@ export async function processInboundMessage(
 	const marker = Object.entries(payload.headers ?? {}).find(([name]) => name.toLowerCase() === MAILFLARE_FORWARDED_HEADER.toLowerCase())?.[1];
 	const decision = await resolveInboundAddress(db, payload.to, payload.from, { headers: payload.headers, alreadyForwarded: await isForwardedMarkerValid(env, marker, payload.headers ?? {}) });
 
-	// Nothing references the raw object on these paths, so keep it from piling up in storage.
-	const dropRaw = () => env.BUCKET.delete(payload.rawR2Key).catch((error) => console.error(`Raw cleanup failed for ${payload.rawR2Key}`, error));
-
 	if (!decision) {
 		console.warn(`No routing for inbound address: ${payload.to}`);
-		await dropRaw();
+		await quarantineInboundMessage(env, payload, "unresolved_route");
 		return;
 	}
 
 	if (decision.action === "reject") {
 		console.warn(`Rejected inbound: ${payload.to}`);
-		await dropRaw();
+		await quarantineInboundMessage(env, payload, "routing_reject");
 		return;
 	}
 
 	// A forward decision reaches the queue when the rule keeps a copy or the forward
 	// failed; either way it is stored if there is a mailbox to store it in.
 	if (!decision.mailbox) {
-		await dropRaw();
+		await quarantineInboundMessage(env, payload, "no_mailbox");
 		return;
 	}
 	const [stored] = await db.select({ id: messages.id }).from(messages).where(and(
@@ -96,6 +95,7 @@ export async function processInboundMessage(
 		eq(messages.rawR2Key, payload.rawR2Key),
 	)).limit(1);
 	if (stored) {
+		if (payload.quarantineKey) await env.BUCKET.delete(payload.quarantineKey);
 		try {
 			const [existing] = await db.select().from(messages).where(eq(messages.id, stored.id)).limit(1);
 			if (existing && Date.now() - existing.createdAt.getTime() < 30 * 60_000) await scheduleAutoDraft(env, { mailboxId: decision.mailbox.mailboxId, sourceMessageId: existing.id, ownerUserId: decision.mailbox.userId, sender: existing.fromAddr, headers: payload.headers, status: existing.status, folderId: existing.folderId, spamVerdict: existing.spamVerdict, spamAnalysisError: existing.spamAnalysisError });
@@ -105,8 +105,7 @@ export async function processInboundMessage(
 
 	const raw = await env.BUCKET.get(payload.rawR2Key);
 	if (!raw) {
-		console.error(`Missing R2 object: ${payload.rawR2Key}`);
-		return;
+		throw new Error(`Missing R2 object: ${payload.rawR2Key}`);
 	}
 
 	const buffer = await raw.arrayBuffer();
@@ -114,15 +113,14 @@ export async function processInboundMessage(
 	try {
 		parsed = boundParsedEmail(await parseRawMime(buffer));
 	} catch (error) {
-		// Deterministic: a retry would repeat the same expensive parse, so drop the message.
 		console.warn(`Inbound MIME rejected for ${payload.to}`, error);
-		await env.BUCKET.delete(payload.rawR2Key);
+		await quarantineInboundMessage(env, payload, "mime_parse_failure");
 		return;
 	}
 	const attachmentLimitReason = inboundAttachmentLimitReason(parsed.attachments);
 	if (attachmentLimitReason) {
 		console.warn(`Inbound attachment limit reached for ${payload.to}: ${attachmentLimitReason}`);
-		await env.BUCKET.delete(payload.rawR2Key);
+		await quarantineInboundMessage(env, payload, attachmentLimitReason);
 		return;
 	}
 	const messageId = await inboundMessageId(payload.rawR2Key);
@@ -267,6 +265,8 @@ export async function processInboundMessage(
 		throw error;
 	}
 
+	if (payload.quarantineKey) await env.BUCKET.delete(payload.quarantineKey);
+
 	// A returned message is still delivered to the mailbox; recording its failed recipients is best effort.
 	try {
 		await recordDsnBounces(env, { mailboxId: decision.mailbox.mailboxId, raw: buffer, authenticated: readTrustedDmarcResult(payload.headers, payload.verdicts) === "pass" });
@@ -334,8 +334,8 @@ export async function storeRawToR2(
 	from: string,
 	to: string,
 	raw: ArrayBuffer,
+	key = `inbound/${Date.now()}-${newId()}.eml`,
 ): Promise<string> {
-	const key = `inbound/${Date.now()}-${newId()}.eml`;
 	await env.BUCKET.put(key, raw, {
 		httpMetadata: { contentType: "message/rfc822" },
 		customMetadata: { from, to },

@@ -1003,6 +1003,14 @@
         "INSERT INTO `jmap_changes` (`mailbox_id`, `object_type`, `object_id`, `thread_id`, `change`)\nSELECT `mailbox_id`, 'email', `id`, COALESCE(`thread_id`, `id`), 'hidden' FROM `messages`\nWHERE `status` = 'template' AND NOT `private_draft` AND `mailbox_id` IS NOT NULL;",
         "UPDATE `messages` SET `private_draft` = 1 WHERE `status` = 'template';"
       ]
+    },
+    {
+      "name": "0104_inbound_admission.sql",
+      "statements": [
+        "CREATE TABLE `inbound_admission` (\n\t`reservation_id` text PRIMARY KEY NOT NULL,\n\t`raw_r2_key` text NOT NULL,\n\t`day_key` text NOT NULL,\n\t`raw_bytes` integer NOT NULL,\n\t`reserved_bytes` integer NOT NULL,\n\t`created_at` integer NOT NULL\n);",
+        "CREATE INDEX `inbound_admission_day_idx` ON `inbound_admission` (`day_key`);",
+        "CREATE INDEX `inbound_admission_raw_idx` ON `inbound_admission` (`raw_r2_key`);"
+      ]
     }
   ]
 }
