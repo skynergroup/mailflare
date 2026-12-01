@@ -528,6 +528,14 @@
         "CREATE INDEX `send_quota_cycle_idx` ON `send_quota_ledger` (`cycle_key`);",
         "CREATE INDEX `send_quota_hour_idx` ON `send_quota_ledger` (`hour_key`);"
       ]
+    },
+    {
+      "name": "0029_inbound_admission.sql",
+      "statements": [
+        "CREATE TABLE `inbound_admission` (\n\t`reservation_id` varchar(191) NOT NULL,\n\t`raw_r2_key` varchar(512) NOT NULL,\n\t`day_key` varchar(191) NOT NULL,\n\t`raw_bytes` bigint NOT NULL,\n\t`reserved_bytes` bigint NOT NULL,\n\t`created_at` bigint NOT NULL,\n\tCONSTRAINT `inbound_admission_reservation_id` PRIMARY KEY(`reservation_id`)\n);",
+        "CREATE INDEX `inbound_admission_day_idx` ON `inbound_admission` (`day_key`);",
+        "CREATE INDEX `inbound_admission_raw_idx` ON `inbound_admission` (`raw_r2_key`);"
+      ]
     }
   ]
 }

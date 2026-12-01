@@ -12,6 +12,9 @@
 		"HOURLY_SEND_CAP": "100",
 		"SEND_CAP_CYCLE_DAY": "17",
 		"OUTBOUND_JOBS_MONTHLY_CAP": "3000",
+		"INBOUND_DAILY_CAP": "1000",
+		"INBOUND_DAILY_BYTES": "157286400",
+		"STORED_BYTES_CAP": "8589934592",
 		"ALLOW_IN_APP_UPDATE": "false",
 	},
 	"compatibility_flags": [
@@ -121,8 +124,8 @@
 				"max_batch_size": 5,
 				// New mail should reach the inbox at once; do not wait up to 5 s for a batch to fill.
 				"max_batch_timeout": 1,
-				// Mail waits out a database that is behind the code (300 s per retry, about an hour); see docs/deployment.md.
-				"max_retries": 12,
+				"max_retries": 5,
+				"dead_letter_queue": "mailflare-inbound-dlq",
 			},
 			{
 				"queue": "mailflare-outbound",

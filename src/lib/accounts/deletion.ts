@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { getDb } from "@/db";
-import { calendarEvents, driveItems, mailboxes, messageAttachments, messages, sessions, users } from "@/db/schema";
+import { calendarEvents, driveItems, inboundAdmission, mailboxes, messageAttachments, messages, sessions, users } from "@/db/schema";
 import { canManageUsers, isPrimaryAdmin } from "@/lib/auth/admin";
 import type { SessionUser } from "@/lib/auth/types";
 import { deleteDriveItems } from "@/lib/drive/access";
@@ -94,6 +94,7 @@ export async function restoreAccount(env: CloudflareEnv, actor: SessionUser, id:
 
 async function purgeAccount(env: CloudflareEnv, account: typeof users.$inferSelect): Promise<void> {
 	const db = getDb(env);
+	const admissionKeys: string[] = [];
 	const owned = await db.select().from(mailboxes).where(eq(mailboxes.userId, account.id));
 	for (const mailbox of owned) {
 		try {
@@ -108,12 +109,16 @@ async function purgeAccount(env: CloudflareEnv, account: typeof users.$inferSele
 		const raw = await db.select({ key: messages.rawR2Key }).from(messages).where(and(eq(messages.mailboxId, mailbox.id), isNotNull(messages.rawR2Key)));
 		const attachments = await db.select({ id: messageAttachments.id, key: messageAttachments.r2Key }).from(messageAttachments).innerJoin(messages, eq(messages.id, messageAttachments.messageId)).where(eq(messages.mailboxId, mailbox.id));
 		const rawKeys = raw.map((row) => row.key).filter((key): key is string => !!key);
+		admissionKeys.push(...rawKeys.filter((key) => key.startsWith("inbound/")));
 		for (const group of chunks(rawKeys, 500)) await env.BUCKET.delete(group);
 		// Another user's Drive item may share an attachment object.
 		await deleteUnreferencedObjects(env, db, attachments.map((row) => row.key), { attachmentIds: attachments.map((row) => row.id) });
 	}
 	await env.BUCKET.delete(account.avatarKey ?? avatarKeyFor(account.id));
 	await db.delete(users).where(eq(users.id, account.id));
+	for (const group of chunks(admissionKeys)) {
+		await db.update(inboundAdmission).set({ reservedBytes: 0 }).where(inArray(inboundAdmission.rawR2Key, group));
+	}
 }
 
 /** Removes accounts whose restore window has ended, with their data. Runs from the daily scheduled handler. */

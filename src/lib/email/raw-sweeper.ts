@@ -8,9 +8,8 @@ import { sweepStaleObjects } from "@/lib/email/stale-objects";
 import { REQUEST_UPLOAD_PREFIX } from "@/lib/uploads/constants";
 
 const PREFIX = "inbound/";
-const MIN_AGE_MS = 24 * 60 * 60 * 1000;
+const MIN_AGE_MS = 60 * 60 * 1000;
 const PAGE = 100;
-const MAX_PAGES = 20;
 /**
  * Prefixes that only need an age-based sweep. The relay and SNS intake routes write one dedupe object per request
  * and accept timestamps up to their window in the past or future, so those are kept for twice the window plus an
@@ -28,17 +27,18 @@ const STALE_PREFIXES: Array<{ prefix: string; maxAgeMs: number }> = [
 /** D1 allows 100 bound parameters per statement. */
 const LOOKUP_BATCH = 50;
 
-/**
- * Deletes raw MIME under `inbound/` that no stored message refers to and that is old enough
- * that its queue message is long finished. This catches what the early-return cleanup in
- * `processInboundMessage` cannot: messages dropped after their final failed retry and
- * mail accepted for addresses that never resolved to a mailbox. Afterwards it removes stale relay/SNS dedupe objects and old JMAP uploads.
- */
 export async function sweepOrphanedRawMail(env: CloudflareEnv, now = new Date()): Promise<number> {
 	const db = getDb(env);
-	let removed = 0;
+	const quarantineOriginals = new Set<string>();
+	let quarantineCursor: string | undefined;
+	do {
+		const copies = await env.BUCKET.list({ prefix: "quarantine/", cursor: quarantineCursor, limit: 1000 });
+		for (const object of copies.objects) quarantineOriginals.add(object.key.replace(/^quarantine\/\d{4}-\d{2}-\d{2}\//, ""));
+		quarantineCursor = copies.truncated ? copies.cursor : undefined;
+	} while (quarantineCursor);
+	let orphaned = 0;
 	let cursor: string | undefined;
-	for (let page = 0; page < MAX_PAGES; page += 1) {
+	for (;;) {
 		const listing = await env.BUCKET.list({ prefix: PREFIX, cursor, limit: PAGE });
 		const old = listing.objects.filter((object) => now.getTime() - object.uploaded.getTime() > MIN_AGE_MS).map((object) => object.key);
 		const orphans: string[] = [];
@@ -48,10 +48,7 @@ export async function sweepOrphanedRawMail(env: CloudflareEnv, now = new Date())
 			const kept = new Set(referenced.map((row) => row.key));
 			orphans.push(...batch.filter((key) => !kept.has(key)));
 		}
-		if (orphans.length) {
-			await env.BUCKET.delete(orphans);
-			removed += orphans.length;
-		}
+		orphaned += orphans.filter((key) => !quarantineOriginals.has(key)).length;
 		if (!listing.truncated || !listing.cursor) break;
 		cursor = listing.cursor;
 	}
@@ -59,5 +56,6 @@ export async function sweepOrphanedRawMail(env: CloudflareEnv, now = new Date())
 	for (const { prefix, maxAgeMs } of STALE_PREFIXES) {
 		await sweepStaleObjects(env.BUCKET, prefix, maxAgeMs, now).catch((error) => console.error(`Sweep of ${prefix} failed`, error));
 	}
-	return removed;
+	console.info("Inbound raw reconciliation", { orphaned, olderThanMs: MIN_AGE_MS });
+	return orphaned;
 }

@@ -570,6 +570,14 @@
         "CREATE INDEX \"send_quota_cycle_idx\" ON \"send_quota_ledger\" USING btree (\"cycle_key\");",
         "CREATE INDEX \"send_quota_hour_idx\" ON \"send_quota_ledger\" USING btree (\"hour_key\");"
       ]
+    },
+    {
+      "name": "0029_inbound_admission.sql",
+      "statements": [
+        "CREATE TABLE \"inbound_admission\" (\n\t\"reservation_id\" text PRIMARY KEY NOT NULL,\n\t\"raw_r2_key\" text NOT NULL,\n\t\"day_key\" text NOT NULL,\n\t\"raw_bytes\" bigint NOT NULL,\n\t\"reserved_bytes\" bigint NOT NULL,\n\t\"created_at\" bigint NOT NULL\n);",
+        "CREATE INDEX \"inbound_admission_day_idx\" ON \"inbound_admission\" USING btree (\"day_key\");",
+        "CREATE INDEX \"inbound_admission_raw_idx\" ON \"inbound_admission\" USING btree (\"raw_r2_key\");"
+      ]
     }
   ]
 }
