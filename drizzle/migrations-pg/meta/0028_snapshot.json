@@ -1,5 +1,5 @@
 {
-  "id": "2f43de54-a47e-4106-ac7a-7c108b98ba41",
+  "id": "5e5f3bad-2b45-47fa-9066-8ee181e1d969",
   "prevId": "2e2c4600-40ff-4dfc-889f-ef1504865746",
   "version": "7",
   "dialect": "postgresql",
@@ -7720,53 +7720,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.outbound_job_admissions": {
-      "name": "outbound_job_admissions",
-      "schema": "",
-      "columns": {
-        "job_id": {
-          "name": "job_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "cycle_key": {
-          "name": "cycle_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "outbound_admissions_cycle_idx": {
-          "name": "outbound_admissions_cycle_idx",
-          "columns": [
-            {
-              "expression": "cycle_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.outbound_jobs": {
       "name": "outbound_jobs",
       "schema": "",
@@ -8219,6 +8172,51 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.primary_domain": {
+      "name": "primary_domain",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "domain_id": {
+          "name": "domain_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "primary_domain_domain_id_domains_id_fk": {
+          "name": "primary_domain_domain_id_domains_id_fk",
+          "tableFrom": "primary_domain",
+          "tableTo": "domains",
+          "columnsFrom": [
+            "domain_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -8806,80 +8804,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.send_quota_ledger": {
-      "name": "send_quota_ledger",
-      "schema": "",
-      "columns": {
-        "reservation_id": {
-          "name": "reservation_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "recipients": {
-          "name": "recipients",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cycle_key": {
-          "name": "cycle_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hour_key": {
-          "name": "hour_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "send_quota_cycle_idx": {
-          "name": "send_quota_cycle_idx",
-          "columns": [
-            {
-              "expression": "cycle_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "send_quota_hour_idx": {
-          "name": "send_quota_hour_idx",
-          "columns": [
-            {
-              "expression": "hour_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "dced95bd-7afc-401a-9710-39651790c929",
+  "id": "21cbb604-9739-4a75-94ca-770f7c7a88f2",
   "prevId": "14667009-f937-4323-9d37-cd06c5307337",
   "tables": {
     "agent_chat_messages": {
@@ -7105,52 +7105,6 @@
       },
       "checkConstraint": {}
     },
-    "outbound_job_admissions": {
-      "name": "outbound_job_admissions",
-      "columns": {
-        "job_id": {
-          "name": "job_id",
-          "type": "varchar(191)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "cycle_key": {
-          "name": "cycle_key",
-          "type": "varchar(191)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "outbound_admissions_cycle_idx": {
-          "name": "outbound_admissions_cycle_idx",
-          "columns": [
-            "cycle_key"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "outbound_job_admissions_job_id": {
-          "name": "outbound_job_admissions_job_id",
-          "columns": [
-            "job_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
-    },
     "outbound_jobs": {
       "name": "outbound_jobs",
       "columns": {
@@ -7614,6 +7568,58 @@
           ]
         }
       },
+      "checkConstraint": {}
+    },
+    "primary_domain": {
+      "name": "primary_domain",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "domain_id": {
+          "name": "domain_id",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "primary_domain_domain_id_domains_id_fk": {
+          "name": "primary_domain_domain_id_domains_id_fk",
+          "tableFrom": "primary_domain",
+          "tableTo": "domains",
+          "columnsFrom": [
+            "domain_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "primary_domain_id": {
+          "name": "primary_domain_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
       "checkConstraint": {}
     },
     "push_devices": {
@@ -8143,73 +8149,6 @@
           "name": "routing_rules_id",
           "columns": [
             "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
-    },
-    "send_quota_ledger": {
-      "name": "send_quota_ledger",
-      "columns": {
-        "reservation_id": {
-          "name": "reservation_id",
-          "type": "varchar(191)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "recipients": {
-          "name": "recipients",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "cycle_key": {
-          "name": "cycle_key",
-          "type": "varchar(191)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "hour_key": {
-          "name": "hour_key",
-          "type": "varchar(191)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "send_quota_cycle_idx": {
-          "name": "send_quota_cycle_idx",
-          "columns": [
-            "cycle_key"
-          ],
-          "isUnique": false
-        },
-        "send_quota_hour_idx": {
-          "name": "send_quota_hour_idx",
-          "columns": [
-            "hour_key"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "send_quota_ledger_reservation_id": {
-          "name": "send_quota_ledger_reservation_id",
-          "columns": [
-            "reservation_id"
           ]
         }
       },
