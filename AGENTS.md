@@ -1,5 +1,7 @@
 # Repository agent instructions
 
+This is Skyner's fork. Read [docs/skyner.md](docs/skyner.md) for how it is deployed and what differs from upstream.
+
 ## IMPORTANT: Never override a past decision without approval
 
 A past decision is any choice already made in this repository: behaviour, defaults, UI, architecture, schema, API contracts, dependencies, tooling or conventions. It can be recorded in code, comments, tests, docs, these instruction files, commit messages or merged PRs.
