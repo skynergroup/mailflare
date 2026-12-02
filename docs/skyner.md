@@ -31,4 +31,6 @@ Push to `main`. `.github/workflows/deploy.yml` builds, runs `wrangler d1 migrati
 | Sending works without an API token: choosing the Cloudflare provider marks the domain sending-enabled, since Terraform already set it up | `src/app/api/domains/[id]/sending/route.ts` (#3)                                              |
 | `APP_URL` is `https://mail.skyner.co.za`                                                                                                 | `wrangler.jsonc` (#4)                                                                         |
 
-Shared inboxes need a paid Team licence, so service addresses such as `tls-reports@skyner.co.za` are personal mailboxes.
+Shared inboxes are available without a paid licence. Service addresses such as `tls-reports@skyner.co.za` currently use personal mailboxes.
+
+This single-tenant self-hosted fork intentionally unlocks Team entitlements, including unlimited account seats, in `toLicenseStatus()` (`src/lib/licenses/service.ts`) and shared-mailbox access in `isTeamMailboxSharingEnabled()` (`src/lib/mailboxes/access-utils.ts`). These overrides are fork policy.
