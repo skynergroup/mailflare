@@ -172,7 +172,13 @@ export async function getDomainDns(
 	env: CloudflareEnv,
 	domain: typeof domains.$inferSelect,
 ): Promise<DomainDnsView> {
-	if (isManualZone(domain.zoneId)) return getManualDomainDns(env, domain.hostname);
+	if (isManualZone(domain.zoneId)) {
+		const view = await getManualDomainDns(env, domain.hostname);
+		return {
+			...view,
+			sendingEnabled: view.sendingEnabled || (domain.sendingProvider === "cloudflare" && getPlatformMailer(env) !== "none" && domain.sendingEnabled),
+		};
+	}
 	// Read the zone's actual sending state rather than trusting `sendingRequested`,
 	// which goes stale when sending is enabled outside Mailflare (or when the row
 	// was written before the subdomain existed). A missing Email Sending permission

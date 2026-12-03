@@ -10,7 +10,8 @@ export type DomainDnsViewWithAudit = DomainDnsView & { audit: DomainDnsAudit };
 type DnsCheckOptions = { saved?: boolean };
 
 /** A saved check stops counting once the zone or a provider changes. */
-const settingsKey = (domain: DomainRow) => `${domain.zoneId}:${domain.receivingProvider}:${domain.sendingProvider}`;
+const settingsKey = (domain: DomainRow, name: "view" | "ready") =>
+	`${domain.zoneId}:${domain.receivingProvider}:${domain.sendingProvider}${name === "view" ? `:${domain.sendingEnabled}` : ""}`;
 const objectKey = (domain: DomainRow, name: "view" | "ready") => `dns-checks/${domain.id}/${name}.json`;
 
 async function readSaved<T>(env: CloudflareEnv, domain: DomainRow, name: "view" | "ready"): Promise<T | null> {
@@ -18,7 +19,7 @@ async function readSaved<T>(env: CloudflareEnv, domain: DomainRow, name: "view" 
 		const object = await env.BUCKET.get(objectKey(domain, name));
 		if (!object) return null;
 		const saved = JSON.parse(await object.text()) as { settings: string; value: T };
-		return saved.settings === settingsKey(domain) ? saved.value : null;
+		return saved.settings === settingsKey(domain, name) ? saved.value : null;
 	} catch (error) {
 		console.warn("Failed to read a saved DNS check", error);
 		return null;
@@ -27,7 +28,7 @@ async function readSaved<T>(env: CloudflareEnv, domain: DomainRow, name: "view" 
 
 async function save<T>(env: CloudflareEnv, domain: DomainRow, name: "view" | "ready", value: T): Promise<void> {
 	try {
-		await env.BUCKET.put(objectKey(domain, name), JSON.stringify({ settings: settingsKey(domain), value }));
+		await env.BUCKET.put(objectKey(domain, name), JSON.stringify({ settings: settingsKey(domain, name), value }));
 	} catch (error) {
 		console.warn("Failed to save a DNS check", error);
 	}
