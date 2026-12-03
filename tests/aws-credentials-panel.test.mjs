@@ -42,23 +42,21 @@ await build({
 				document.body.appendChild(container);
 				const root = createRoot(container);
 				await act(async () => {
-					root.render(createElement(LanguageProvider, { initialLocale: "en" }, createElement(Panel, { need: "sending" })));
+					root.render(createElement(LanguageProvider, { initialLocale: "en" }, createElement(Panel, { domainId: "test-domain", need: "sending" })));
 				});
 				return async function fillAndSave() {
-					const inputs = container.querySelectorAll("input");
+					const rows = container.querySelectorAll("li");
 					const setValue = (input, value) => {
 						const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
 						setter.call(input, value);
 						input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
 					};
-					await act(async () => {
-						setValue(inputs[0], "AKIAIOSFODNN7EXAMPLE");
-						setValue(inputs[1], "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
-						setValue(inputs[2], "us-east-1");
-					});
-					await act(async () => {
-						container.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
-					});
+					for (const [index, value] of ["AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "us-east-1"].entries()) {
+						const input = rows[index].querySelector("input");
+						if (!input) continue;
+						await act(async () => setValue(input, value));
+						await act(async () => rows[index].querySelector("button").click());
+					}
 				};
 			}
 		`,
@@ -92,7 +90,7 @@ const AWS_IAM_POLICY_SOURCE = readFileSync(join(root, "src/lib/aws/validate.ts")
 function stubApi(responses) {
 	const calls = [];
 	globalThis.fetch = async (url, init) => {
-		calls.push({ url: String(url), method: init?.method ?? "GET" });
+		calls.push({ url: String(url), method: init?.method ?? "GET", body: init?.body ? JSON.parse(init.body) : null });
 		const next = responses.shift();
 		if (!next) throw new Error(`unexpected ${init?.method ?? "GET"} ${url}`);
 		return Response.json(next.body, { status: next.status ?? 200 });
@@ -123,9 +121,13 @@ const REFUSAL = {
 };
 
 test("a save the server refuses shows the missing permissions and the IAM policy", async () => {
-	stubApi([{ body: NOT_CONFIGURED }, { body: REFUSAL, status: 400 }]);
+	const calls = stubApi([{ body: NOT_CONFIGURED }, { body: REFUSAL, status: 400 }]);
 	const save = await renderPanel();
 	await save();
+	assert.deepEqual(calls, [
+		{ url: "/api/admin/aws?domain=test-domain", method: "GET", body: null },
+		{ url: "/api/admin/aws?domain=test-domain", method: "PUT", body: { accessKeyId: "AKIAIOSFODNN7EXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", region: "us-east-1" } },
+	]);
 
 	const details = document.querySelector("body details");
 	assert.ok(details, "the missing-permission block is rendered");
