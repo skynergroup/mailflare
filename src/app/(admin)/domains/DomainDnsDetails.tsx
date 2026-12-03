@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { dnsAuthDescriptions, domainSetupRecords, getDnsAuthItemClass } from "./utils";
 import { ROW_GRID, StatusBadge, StatusRow } from "./status-row";
 import DnsRecordTable from "./DnsRecordTable";
 import { toDnsTableRecord } from "./dns-record-utils";
-import { SetupSnapshotContext } from "./setup-snapshot-context";
+import { createSetupSnapshotStore, SetupSnapshotContext } from "./setup-snapshot-context";
 import CloudflareReceivingConfig from "./CloudflareReceivingConfig";
 import ReceivingSetupSection from "./ReceivingSetupSection";
 import SendingSetupSection from "./SendingSetupSection";
@@ -33,6 +33,7 @@ export default function DomainDnsDetails({
 	const { t } = useLanguage();
 	const audit = dns.audit;
 	const [rechecking, setRechecking] = useState(false);
+	const setupStore = useMemo(() => createSetupSnapshotStore(dns.setup), [dns.setup]);
 	async function recheck() {
 		setRechecking(true);
 		// The page reports a failed recheck itself.
@@ -129,7 +130,7 @@ export default function DomainDnsDetails({
 	);
 
 	return (
-		<SetupSnapshotContext.Provider value={dns.setup}>
+		<SetupSnapshotContext.Provider value={setupStore}>
 		<div className="px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
 			{audit && (
 				<section>

@@ -6,7 +6,7 @@ import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { postJson, requestJson } from "./api";
 import CredentialRow from "./CredentialRow";
-import { useSetupSnapshot } from "./setup-snapshot-context";
+import { useRememberResendKey, useSetupSnapshot } from "./setup-snapshot-context";
 
 type Props = {
 	configured: boolean | null;
@@ -26,9 +26,7 @@ export default function ResendKeyRow({ configured, onChanged, onError, onLoaded 
 	const [fromEnvironment, setFromEnvironment] = useState(saved?.resendKey.source === "environment");
 	const editing = !!apiKey.trim();
 
-	useEffect(() => {
-		if (saved && configured !== null) saved.resendKey.configured = configured;
-	}, [saved, configured]);
+	useRememberResendKey(configured);
 
 	useEffect(() => {
 		let active = true;
