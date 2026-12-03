@@ -11,7 +11,7 @@ after(() => rmSync(outDir, { recursive: true, force: true }));
 
 // Cloudflare and the DNS resolver are stubbed; the database, the MTA-STS guard and the republish run for real.
 const mocks = {
-	"@/lib/cloudflare-api": "export const disableEmailRouting=async()=>{},getEmailRoutingDns=async()=>{},getEmailRoutingSettings=async()=>{},getSendingSubdomainDns=async()=>{},deleteSendingSubdomain=async()=>{},listSendingSubdomains=async()=>{},ensureEmailRoutingRuleToWorker=async()=>{},deleteEmailRoutingRuleForAddress=async()=>{};",
+	"@/lib/cloudflare-api": "export const disableEmailRouting=async()=>{},getEmailRoutingDns=async()=>({records:[{type:'MX',priority:10,content:'new.mx.cloudflare.net'}],missing:[]}),getEmailRoutingSettings=async()=>({enabled:true,status:'enabled'}),getSendingSubdomainDns=async()=>[],deleteSendingSubdomain=async()=>{},listSendingSubdomains=async()=>[],ensureEmailRoutingRuleToWorker=async()=>{},deleteEmailRoutingRuleForAddress=async()=>{};",
 	"@/lib/cloudflare-dns": "export const listMxRecords=async()=>[{priority:10,content:'new.mx.cloudflare.net'}];export const listDnsRecords=async()=>[{id:'sts1',content:'v=STSv1; id=20251119000000'}];export const createDnsRecord=async()=>{};export const updateDnsRecord=async(e,z,id,r)=>{globalThis.__dns.push(`update ${id} ${r.content}`)};export const deleteDnsRecord=async()=>{};",
 	"@/lib/dns-query": "export const queryDns=async()=>[]",
 	"@/lib/mailboxes/domain-addresses": "export async function ensureMailboxDomainRouting(){}",
