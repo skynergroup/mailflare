@@ -13,7 +13,8 @@ import { parseLimit } from "@/lib/api/query-params";
 
 export async function GET(request: Request) {
 	const env = getEnv();
-	const auth = await authenticateApiKey(env, request.headers.get("authorization"));
+	const auth = await authenticateApiKey(env, request);
+	if (auth instanceof Response) return auth;
 	if (!auth || !requireScope(auth.scopes, "read")) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}

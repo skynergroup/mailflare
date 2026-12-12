@@ -241,11 +241,14 @@ test("the per-IP guess limiter runs only for a password this isolate has not ver
 	assert.equal((await authenticateAppPasswordRequest(env, request(key.fullKey), "caldav")).keyId, "dav", "the real client is not locked out by a guesser's bucket");
 });
 
-test("a limiter that throws does not lock everyone out", async (t) => {
+test("a configured limiter that throws denies the guess and warns once", async (t) => {
 	const { database, env } = await fixture(t, { DEVICE_LOGIN_RATE_LIMIT: { limit: async () => { throw new Error("down"); } } });
 	const key = await addKey(database, { id: "dav", scopes: ["dav"] });
+	const warn = t.mock.method(console, "warn", () => {});
 	const result = await authenticateAppPasswordRequest(env, new Request("https://mail.example/dav/", { headers: { Authorization: basic(key.fullKey) } }), "caldav");
-	assert.equal(result.keyId, "dav");
+	assert.equal(result, "throttled");
+	assert.equal(lastUsed(database, "dav").last_used_at, null);
+	assert.equal(warn.mock.callCount(), 1);
 });
 
 test("deleteUserSessions revokes every key of that user and nobody else's", async (t) => {
@@ -334,7 +337,7 @@ test("without an IP the helper limits per key instead of sharing one bucket", as
 const jmapGet = (headers, url = "https://mail.example/jmap/session") => handleJmapRequest(new Request(url, { headers }), nodeEnv);
 let nodeEnv;
 
-test("JMAP Basic still works over plain HTTP, is rate limited, and Bearer is unaffected", async (t) => {
+test("JMAP limits Basic and Bearer guesses while verified keys keep working", async (t) => {
 	const previous = process.env.TRUST_PROXY;
 	delete process.env.TRUST_PROXY;
 	t.after(() => { if (previous === undefined) delete process.env.TRUST_PROXY; else process.env.TRUST_PROXY = previous; });
@@ -358,8 +361,21 @@ test("JMAP Basic still works over plain HTTP, is rate limited, and Bearer is una
 	assert.equal((await jmapGet(proxied, "http://mail.example.com/jmap/session")).status, 200);
 	assert.equal((await jmapGet(proxied, "http://mail.example.com/jmap/session")).status, 200);
 	assert.equal(calls.length, 2);
+	const warn = t.mock.method(console, "warn", () => {});
+	const unverifiedBearer = { ...proxied, Authorization: "Bearer ep_unverified_key" };
+	assert.equal((await jmapGet(unverifiedBearer)).status, 401);
+	assert.equal(calls[2], "app-auth:ip:203.0.113.5");
+	assert.deepEqual(warn.mock.calls.map((call) => call.arguments), [[{
+		surface: "jmap", ipBucket: "203.0.113.5", keyPrefix: "ep_unverifie", reason: "unknown_key",
+	}]]);
 	allow = false;
 	const guess = await jmapGet({ ...proxied, Authorization: basic("not-a-real-key-123") }, "http://mail.example.com/jmap/session");
 	assert.equal(guess.status, 429);
+	const throttledBearer = await jmapGet(unverifiedBearer);
+	assert.equal(throttledBearer.status, 429);
+	assert.equal(throttledBearer.headers.get("Retry-After"), "60");
+	assert.deepEqual(await throttledBearer.json(), { error: "Too many attempts" });
 	assert.equal((await jmapGet(proxied, "http://mail.example.com/jmap/session")).status, 200, "a verified secret is not throttled");
+	assert.equal((await jmapGet({ ...proxied, Authorization: `Bearer ${old.fullKey}` })).status, 200);
+	assert.equal(calls.length, 5);
 });

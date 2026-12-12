@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
 import { authenticateApiRequest, hasScope } from "@/lib/api/key-auth";
-import { allowAppPasswordGuess, basicPassword } from "@/lib/auth/app-passwords";
+import { allowAppPasswordGuess, basicPassword, bearerSecret, warnUnknownKey } from "@/lib/auth/app-passwords";
 import { LIMITS } from "./constants";
 import { corsHeaders, JmapError, problemResponse } from "./errors";
 import { readBlob, storeUpload } from "./blobs";
@@ -31,12 +31,13 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 
 	// Basic carries the key as a password: a key not seen recently spends the guess budget. Plain HTTP stays
 	// accepted for existing LAN/Docker clients (unlike the DAV/IMAP helper, which requires HTTPS).
-	const basic = basicPassword(request);
-	if (basic !== null) {
-		if (!(await allowAppPasswordGuess(env, request, basic))) return new Response(JSON.stringify({ error: "Too many attempts" }), { status: 429, headers: { ...JSON_HEADERS, "Retry-After": "60" } });
+	const secret = bearerSecret(request) ?? basicPassword(request);
+	if (secret !== null && !(await allowAppPasswordGuess(env, request, secret))) {
+		return new Response(JSON.stringify({ error: "Too many attempts" }), { status: 429, headers: { ...JSON_HEADERS, "Retry-After": "60" } });
 	}
 	const auth = await authenticateApiRequest(env, request, "jmap");
 	if (!auth) {
+		if (secret) warnUnknownKey("jmap", request, secret);
 		return new Response(JSON.stringify({ error: "Unauthorized" }), {
 			status: 401,
 			headers: { ...JSON_HEADERS, "WWW-Authenticate": 'Basic realm="Mailflare JMAP", Bearer' },

@@ -10,7 +10,7 @@ const temporary = mkdtempSync(join(project, "node_modules", "mcp-host-test-"));
 after(() => { rmSync(temporary, { recursive: true, force: true }); delete globalThis.mcpEnv; delete globalThis.mcpPrincipal; delete globalThis.mcpAllow; delete globalThis.mcpCalls; });
 const mocks = {
 	"@/lib/cloudflare": "export function getEnv(){return globalThis.mcpEnv}",
-	"@/lib/mcp/auth": "export async function authenticateMcpRequest(){return globalThis.mcpPrincipal}",
+	"@/lib/mcp/auth": "export async function authenticateMcpRequest(){return globalThis.mcpPrincipal()}",
 	"@/lib/mcp/server": "export function createMailflareMcpHandler(env, principal, origin, authorization){ globalThis.mcpCalls.push({ env, principal, origin, authorization }); return { fetch: () => new Response('ok'), close: async () => {} }; }",
 	"@/lib/agent/rate-limit": "export async function allowAgentRequest(){return globalThis.mcpAllow}",
 };
@@ -23,7 +23,7 @@ const { POST } = await import(pathToFileURL(join(temporary, "route.mjs")).href);
 const request = (url, headers = {}) => new Request(url, { method: "POST", headers });
 const setup = (env) => {
 	globalThis.mcpEnv = env;
-	globalThis.mcpPrincipal = { keyId: "key" };
+	globalThis.mcpPrincipal = () => ({ keyId: "key" });
 	globalThis.mcpAllow = true;
 	globalThis.mcpCalls = [];
 };
@@ -62,4 +62,20 @@ test("APP_URL unset: any host is accepted and the reconstructed origin is used",
 	const response = await POST(request("http://127.0.0.1:3000/mcp", { Host: "anything.example" }));
 	assert.equal(response.status, 200);
 	assert.equal(globalThis.mcpCalls[0].origin, "http://127.0.0.1:3000");
+});
+
+test("a spent Bearer guess budget returns 429 before MCP auth", async (t) => {
+	const limit = t.mock.fn(async () => ({ success: false }));
+	setup({ DEVICE_LOGIN_RATE_LIMIT: { limit } });
+	const authenticate = t.mock.fn(() => null);
+	globalThis.mcpPrincipal = authenticate;
+	const response = await POST(request("https://mail.example.com/mcp", {
+		Authorization: "Bearer ep_unverified_key",
+		"cf-connecting-ip": "203.0.113.5",
+	}));
+	assert.equal(response.status, 429);
+	assert.equal(response.headers.get("Retry-After"), "60");
+	assert.equal(await response.text(), "Too many attempts");
+	assert.deepEqual(limit.mock.calls.map(({ arguments: args }) => args[0]), [{ key: "app-auth:ip:203.0.113.5" }]);
+	assert.equal(authenticate.mock.callCount(), 0);
 });

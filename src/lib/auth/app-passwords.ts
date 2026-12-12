@@ -112,20 +112,27 @@ export function appPasswordGuessKey(ip: string | null, secret: string): string {
 	return ip ? `app-auth:ip:${ipBucket(ip)}` : `app-auth:key:${apiKeyLookupPrefix(secret)}`;
 }
 
-/**
- * Spend one guess from the budget unless this isolate verified the secret
- * recently (a working client hits the cache and never spends). False when the
- * budget is spent. A limiter that is missing or throws lets the request through.
- */
-export async function allowAppPasswordGuess(env: CloudflareEnv, request: Request, password: string, kind?: "app"): Promise<boolean> {
+export function bearerSecret(request: Request): string | null {
+	const authorization = request.headers.get("Authorization");
+	return authorization?.startsWith("Bearer ") ? authorization.slice(7).trim() || null : null;
+}
+
+export function warnUnknownKey(surface: "jmap" | "mcp" | "api/v1", request: Request, secret: string): void {
+	const ip = getClientIp(request);
+	const key = secret.trim();
+	const prefix = apiKeyLookupPrefix(key);
+	console.warn({ surface, ipBucket: ip ? ipBucket(ip) : null, keyPrefix: prefix.length < key.length ? prefix : null, reason: "unknown_key" });
+}
+
+export async function allowAppPasswordGuess(env: CloudflareEnv, request: Request, password: string, kind?: "app" | "mcp"): Promise<boolean> {
 	if (await isApiKeyVerificationCached(password, kind)) return true;
 	const limiter = env.DEVICE_LOGIN_RATE_LIMIT ?? env.LOGIN_RATE_LIMIT;
 	if (!limiter) return true;
 	try {
 		return (await limiter.limit({ key: appPasswordGuessKey(getClientIp(request), password) })).success;
-	} catch (error) {
-		console.warn("App password rate limiter unavailable", error);
-		return true;
+	} catch {
+		console.warn("App password rate limiter unavailable");
+		return false;
 	}
 }
 

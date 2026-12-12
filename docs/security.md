@@ -61,7 +61,7 @@ An **app password** lets a mail or calendar app sign in without your password or
 
 - Wrong guesses are limited per client IP (IPv6 by /64); without a known IP, per key.
 - **No limit applies** without the rate-limit binding `DEVICE_LOGIN_RATE_LIMIT` or `LOGIN_RATE_LIMIT`.
-- Bearer tokens are not rate limited.
+- Unverified Bearer keys on JMAP, MCP, and the public `/api/v1` mail endpoints spend the guess budget before lookup. If a configured limiter fails, it denies unverified guesses.
 
 ### Calendar and contacts sync
 
